@@ -6,7 +6,10 @@ import { Buffer } from "buffer";
 const app = express();
 app.use(express.json({ limit: "50mb" }));
 
-const API_KEY = "jaws-bridge-nirmako-2026";
+// Auth key comes ONLY from the environment. It is never hardcoded and never committed.
+// If BRIDGE_API_KEY is missing or shorter than 16 chars the service refuses every authenticated call.
+const API_KEY = process.env.BRIDGE_API_KEY || "";
+const AUTH_CONFIGURED = API_KEY.length >= 16;
 
 // ── Multi-server config ───────────────────────────
 const SERVERS = {
@@ -25,7 +28,7 @@ const SERVERS = {
     protocol: "wp",
     wpUrl: "https://en.tabx.co.il",
     wpUser: "JAWS2",
-    wpPass: process.env.FTP_ENTABX_PASS || "Z^6hjpGQ2KJBJ!!bRmMM8WKQ",
+    wpPass: process.env.FTP_ENTABX_PASS || "",
     wpAuthKey: "JAWS_TABX_2026",
     rootPath: "/wp-content/uploads/",
   },
@@ -34,7 +37,7 @@ const SERVERS = {
     protocol: "wp",
     wpUrl: "https://www.tabx.co.il",
     wpUser: "JAWS2",
-    wpPass: process.env.FTP_TABX_PASS || "Z^6hjpGQ2KJBJ!!bRmMM8WKQ",
+    wpPass: process.env.FTP_TABX_PASS || "",
     wpAuthKey: "JAWS_TABX_2026",
     rootPath: "/wp-content/uploads/",
   },
@@ -49,8 +52,11 @@ function getServer(serverId) {
 
 function authMiddleware(req, res, next) {
   if (req.path === "/health" || req.path === "/servers") return next();
+  if (!AUTH_CONFIGURED) {
+    return res.status(503).json({ error: "BRIDGE_API_KEY is not configured on the server" });
+  }
   const key = req.headers["x-api-key"] || req.query.api_key;
-  if (key !== API_KEY) return res.status(401).json({ error: "Unauthorized" });
+  if (!key || key !== API_KEY) return res.status(401).json({ error: "Unauthorized" });
   next();
 }
 app.use(authMiddleware);
